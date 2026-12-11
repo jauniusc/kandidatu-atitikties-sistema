@@ -64,3 +64,24 @@ def test_weights_not_summing_to_one_raise_error():
 
     with pytest.raises(InvalidWeightsError):
         evaluate(candidate, position)
+
+
+def test_organization_review_zone_changes_recommendation():
+    candidate = Candidate(
+        "Rasa", {"Python": 3, "SQL": 1, "Docker": 1}, experience_years=2, salary_expectation=2500
+    )
+
+    default_evaluation = evaluate(candidate, developer_position())
+    narrow_zone_evaluation = evaluate(candidate, developer_position(), {"min_score": 50, "max_score": 55})
+
+    assert default_evaluation.score == narrow_zone_evaluation.score == 60.0
+    assert default_evaluation.recommendation == MANUAL_REVIEW
+    assert narrow_zone_evaluation.recommendation == SUITABLE
+
+
+def test_weakest_criteria_are_lowest_known_and_unknown():
+    typical = Candidate("Jonas", {"Python": 3, "SQL": 2, "Docker": 2}, experience_years=4, salary_expectation=2500)
+    borderline = Candidate("Ona", {"Python": 3, "SQL": 1}, experience_years=4, salary_expectation=2500)
+
+    assert evaluate(typical, developer_position()).weakest_criteria == ["SQL (67 %)"]
+    assert evaluate(borderline, developer_position()).weakest_criteria == ["SQL (33 %)", "Docker (nežinoma)"]

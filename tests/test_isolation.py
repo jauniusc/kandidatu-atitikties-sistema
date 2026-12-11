@@ -1,43 +1,19 @@
-import pytest
-from fastapi.testclient import TestClient
+from conftest import login
 
-from app.api import create_app
-from app.storage import Storage
-
-CRITERIA = [{"type": "experience", "min_years": 2, "weight": 1.0}]
-CANDIDATE = {"name": "Jonas Jonaitis", "skills": {}, "experience_years": 3}
+CANDIDATE = {"name": "Jonas Jonaitis", "skills": {"SQL": 3}, "experience_years": 4}
 
 
-@pytest.fixture
-def storage() -> Storage:
-    return Storage(":memory:")
-
-
-@pytest.fixture
-def first(storage) -> dict:
-    organization_id = storage.add_organization("Pirma organizacija")
-    position_id = storage.add_position(organization_id, "Pirmos organizacijos pozicija", [], CRITERIA)
-    return {"headers": {"X-Organization": str(organization_id)}, "position_id": position_id}
-
-
-@pytest.fixture
-def second(storage) -> dict:
-    organization_id = storage.add_organization("Antra organizacija")
-    position_id = storage.add_position(organization_id, "Antros organizacijos pozicija", [], CRITERIA)
-    return {"headers": {"X-Organization": str(organization_id)}, "position_id": position_id}
-
-
-@pytest.fixture
-def client(storage) -> TestClient:
-    return TestClient(create_app(storage))
-
-
-def test_organization_cannot_read_candidates_of_another_organization(client, first, second):
+def test_organization_cannot_read_or_change_data_of_another_organization(client, first, second):
     url = f"/api/positions/{first['position_id']}/candidates"
-    client.post(url, json=CANDIDATE, headers=first["headers"])
+    first_user = login(client, first["hr"])
+    second_user = login(client, second["hr"])
+    client.post(url, json=CANDIDATE, headers=first_user)
 
-    own_response = client.get(url, headers=first["headers"])
-    foreign_response = client.get(url, headers=second["headers"])
+    foreign_read = client.get(url, headers=second_user)
+    foreign_write = client.post(url, json={"name": "Svetimas"}, headers=second_user)
+    own_read = client.get(url, headers=first_user)
 
-    assert [candidate["name"] for candidate in own_response.json()] == ["Jonas Jonaitis"]
-    assert foreign_response.status_code == 404
+    assert foreign_read.status_code == 404
+    assert foreign_write.status_code == 404
+    assert [candidate["name"] for candidate in own_read.json()] == ["Jonas Jonaitis"]
+

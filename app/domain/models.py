@@ -1,47 +1,60 @@
-from abc import ABC, abstractmethod
-from dataclasses import dataclass
-
 SUITABLE = "TINKAMAS"
 NOT_SUITABLE = "NETINKAMAS"
 MANUAL_REVIEW = "PERŽIŪRĖTI RANKINIU BŪDU"
 UNKNOWN = "nežinoma"
 
+ROLE_ADMIN = "admin"
+ROLE_HR = "hr"
+ROLE_CANDIDATE = "kandidatas"
 
-@dataclass
+STATUS_NEW = "NEPERŽIŪRĖTA"
+CANDIDATE_STATUSES = [STATUS_NEW, "PATVIRTINTA", "ATMESTA", "TOLESNEI PERŽIŪRAI"]
+
+
 class Candidate:
-    name: str
-    skills: dict[str, int]
-    experience_years: float | None = None
-    salary_expectation: float | None = None
+    def __init__(self, name, skills, experience_years=None, salary_expectation=None, education=None):
+        self.name = name
+        self.skills = skills
+        self.experience_years = experience_years
+        self.salary_expectation = salary_expectation
+        self.education = education
 
 
-class Criterion(ABC):
-    weight: float
+class Criterion:
+    def name(self):
+        raise NotImplementedError
 
-    @abstractmethod
-    def name(self) -> str:
-        pass
+    def description(self):
+        raise NotImplementedError
 
-    @abstractmethod
-    def description(self) -> str:
-        pass
+    def score(self, candidate):
+        raise NotImplementedError
 
-    @abstractmethod
-    def score(self, candidate: Candidate) -> float | None:
-        pass
+    def to_dict(self):
+        raise NotImplementedError
 
 
-@dataclass
 class Position:
-    id: int
-    title: str
-    required_skills: list[str]
-    criteria: list[Criterion]
+    def __init__(self, id, title, required_skills, criteria):
+        self.id = id
+        self.title = title
+        self.required_skills = required_skills
+        self.criteria = criteria
 
 
-@dataclass
 class Evaluation:
-    score: float | None
-    recommendation: str
-    explanation: dict
-    note: str
+    def __init__(self, score, recommendation, explanation, note, weakest_criteria):
+        self.score = score
+        self.recommendation = recommendation
+        self.explanation = explanation
+        self.note = note
+        self.weakest_criteria = weakest_criteria
+
+    def to_dict(self):
+        return {
+            "score": self.score,
+            "recommendation": self.recommendation,
+            "explanation": self.explanation,
+            "note": self.note,
+            "weakest_criteria": self.weakest_criteria,
+        }

@@ -4,60 +4,160 @@
   <meta charset="utf-8">
   <title>Kandidatų atitikties vertinimas</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #fff; color: #111; }
+    body { font-family: system-ui, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; background: #fff; color: #111; }
     label { display: block; margin: 0.5rem 0; }
     input, select, button { font-size: 1rem; padding: 0.25rem 0.5rem; }
+    input[type="number"] { width: 7rem; }
+    fieldset { margin: 0.75rem 0; border: 1px solid #ccc; }
+    .row { display: flex; gap: 0.5rem; align-items: center; margin: 0.4rem 0; flex-wrap: wrap; }
+    .row label { margin: 0; }
+    section { margin-top: 2rem; padding-top: 0.5rem; border-top: 1px solid #ddd; }
     table { border-collapse: collapse; width: 100%; }
-    th, td { border: 1px solid #ccc; padding: 0.4rem 0.6rem; text-align: left; }
+    th, td { border: 1px solid #ccc; padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
     #result { margin-top: 1rem; padding: 0.75rem; background: #f2f2f2; }
-    #result.error { color: #b00020; }
+    .hint { color: #555; font-size: 0.9rem; }
+    .error { color: #b00020; }
   </style>
 </head>
 <body>
   <h1>Kandidatų atitikties vertinimo sistema</h1>
 
-  <label>Organizacija <select id="organization"></select></label>
-  <label>Pozicija <select id="position"></select></label>
-
-  <h2>Pozicijos reikalavimai</h2>
-  <ul id="requirements"></ul>
-
-  <h2>Kandidato duomenys</h2>
-  <form id="candidate-form">
-    <label>Vardas, pavardė <input id="name"></label>
-    <fieldset>
-      <legend>Įgūdžių lygiai nuo 1 iki 5 (palikite tuščią, jei įgūdis nenurodomas)</legend>
-      <div id="skill-inputs"></div>
-    </fieldset>
-    <label>Patirtis metais <input id="experience" type="number"></label>
-    <label>Atlyginimo lūkestis <input id="salary" type="number"></label>
-    <button>Įvertinti</button>
+  <form id="login-form">
+    <h2>Prisijungimas</h2>
+    <label>Vartotojo vardas <input id="username"></label>
+    <label>Slaptažodis <input id="password" type="password"></label>
+    <button>Prisijungti</button>
+    <div id="login-error" class="error"></div>
   </form>
-  <div id="result" hidden></div>
 
-  <h2>Kandidatai pagal balą</h2>
-  <table>
-    <thead>
-      <tr><th>Kandidatas</th><th>Balas</th><th>Rekomendacija</th><th>Paaiškinimas</th><th>Pastaba</th></tr>
-    </thead>
-    <tbody id="candidates"></tbody>
-  </table>
+  <main id="main" hidden>
+    <div class="row">
+      <span id="user-info"></span>
+      <button id="logout-button" type="button">Atsijungti</button>
+    </div>
+
+    <section class="staff-only">
+      <h2>Organizacijos nustatymai</h2>
+      <form id="settings-form" class="row">
+        <label>Ribinė zona nuo <input id="zone-min" type="number"></label>
+        <label>iki <input id="zone-max" type="number"></label>
+        <button id="settings-button">Išsaugoti</button>
+        <span id="settings-message"></span>
+      </form>
+    </section>
+
+    <section class="staff-only">
+      <h2 id="position-form-title">Nauja pozicija</h2>
+      <form id="position-form">
+        <label>Pavadinimas <input id="position-title" size="40"></label>
+        <label>Privalomi įgūdžiai (atskirti kableliais) <input id="position-required" size="40"></label>
+        <p class="hint">Kriterijus įtraukiamas, jei nurodytas jo svoris. Visų svorių suma turi būti 1,0.</p>
+
+        <fieldset>
+          <legend>Įgūdžiai</legend>
+          <div id="skill-rows"></div>
+          <button id="add-skill-button" type="button">+ Pridėti įgūdį</button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Patirtis</legend>
+          <div class="row">
+            <label>Bent metų <input id="experience-min" type="number" min="0" step="0.5"></label>
+            <label>Svoris <input id="experience-weight" class="weight" type="number" min="0" max="1" step="0.05"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Atlyginimas</legend>
+          <div class="row">
+            <label>Nuo <input id="salary-min" type="number" min="0"></label>
+            <label>Iki <input id="salary-max" type="number" min="0"></label>
+            <label>Svoris <input id="salary-weight" class="weight" type="number" min="0" max="1" step="0.05"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Išsilavinimas</legend>
+          <div class="row">
+            <label>Bent <select id="education-required" class="education-select"></select></label>
+            <label>Svoris <input id="education-weight" class="weight" type="number" min="0" max="1" step="0.05"></label>
+          </div>
+        </fieldset>
+
+        <p>Svorių suma: <strong id="weight-sum">0</strong></p>
+        <div class="row">
+          <button>Išsaugoti poziciją</button>
+          <button id="clear-position-button" type="button">Išvalyti formą</button>
+          <span id="position-message"></span>
+        </div>
+      </form>
+    </section>
+
+    <section>
+      <h2 id="evaluation-title">Kandidato vertinimas</h2>
+      <div class="row">
+        <label>Pozicija <select id="position"></select></label>
+        <button id="edit-position-button" class="staff-only" type="button">Redaguoti</button>
+        <button id="delete-position-button" class="staff-only" type="button">Ištrinti</button>
+      </div>
+
+      <h3>Pozicijos reikalavimai</h3>
+      <ul id="requirements"></ul>
+
+      <h3>Kandidato duomenys (CV)</h3>
+      <form id="candidate-form">
+        <label>Vardas, pavardė <input id="name"></label>
+        <fieldset>
+          <legend>Įgūdžių lygiai nuo 1 iki 5 (palikite tuščią, jei įgūdis nenurodomas)</legend>
+          <div id="skill-inputs"></div>
+        </fieldset>
+        <label>Patirtis metais <input id="experience" type="number" min="0" step="0.5"></label>
+        <label>Atlyginimo lūkestis <input id="salary" type="number" min="0"></label>
+        <label>Išsilavinimas <select id="education" class="education-select"></select></label>
+        <button id="candidate-button">Įvertinti</button>
+      </form>
+      <div id="result" hidden></div>
+    </section>
+
+    <section class="staff-only">
+      <h2>Kandidatai pagal balą</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Kandidatas</th><th>Balas</th><th>Rekomendacija</th><th>Paaiškinimas</th>
+            <th>Silpniausi kriterijai</th><th>Pastaba</th><th>Būsena</th>
+          </tr>
+        </thead>
+        <tbody id="candidates"></tbody>
+      </table>
+    </section>
+  </main>
 
   <script>
-    const organizationSelect = document.getElementById("organization");
+    const EDUCATION_LEVELS = ["vidurinis", "profesinis", "bakalauras", "magistras", "daktaras"];
+    const STATUSES = ["NEPERŽIŪRĖTA", "PATVIRTINTA", "ATMESTA", "TOLESNEI PERŽIŪRAI"];
+
+    const loginForm = document.getElementById("login-form");
+    const settingsForm = document.getElementById("settings-form");
+    const zoneMin = document.getElementById("zone-min");
+    const zoneMax = document.getElementById("zone-max");
+    const positionForm = document.getElementById("position-form");
+    const skillRows = document.getElementById("skill-rows");
     const positionSelect = document.getElementById("position");
     const requirements = document.getElementById("requirements");
-    const form = document.getElementById("candidate-form");
+    const candidateForm = document.getElementById("candidate-form");
     const skillInputs = document.getElementById("skill-inputs");
     const result = document.getElementById("result");
     const candidatesTable = document.getElementById("candidates");
 
+    let token = "";
+    let isStaff = false;
     let positions = [];
+    let editingPositionId = null;
 
-    async function api(path, body) {
-      const options = { headers: { "X-Organization": organizationSelect.value } };
+    async function api(path, method, body) {
+      const options = { method: method || "GET", headers: { "Authorization": "Bearer " + token } };
       if (body) {
-        options.method = "POST";
         options.headers["Content-Type"] = "application/json";
         options.body = JSON.stringify(body);
       }
@@ -75,21 +175,24 @@
       return node;
     }
 
-    function fillSelect(select, items, labelKey) {
-      select.replaceChildren(...items.map(item => new Option(item[labelKey], item.id)));
-    }
-
-    function skillInput(skill) {
-      const label = element("label", skill + " ");
+    function numberInput(value, min, max, step) {
       const input = document.createElement("input");
       input.type = "number";
-      input.dataset.skill = skill;
-      label.append(input);
-      return label;
+      input.min = min;
+      input.max = max;
+      input.step = step;
+      input.value = value ?? "";
+      return input;
     }
 
     function numberOrNull(input) {
       return input.value === "" ? null : Number(input.value);
+    }
+
+    function showMessage(id, text, isError) {
+      const message = document.getElementById(id);
+      message.textContent = text;
+      message.className = isError ? "error" : "";
     }
 
     function formatScore(score) {
@@ -102,39 +205,203 @@
         .join(", ");
     }
 
-    async function loadOrganizations() {
-      const response = await fetch("/api/organizations");
-      fillSelect(organizationSelect, await response.json(), "name");
-      await loadPositions();
+    function fillEducationSelects() {
+      for (const select of document.querySelectorAll(".education-select")) {
+        select.replaceChildren(new Option("nenurodyta", ""), ...EDUCATION_LEVELS.map(level => new Option(level, level)));
+      }
     }
 
-    async function loadPositions() {
+    async function loadSettings(role) {
+      const settings = await api("/api/settings");
+      zoneMin.value = settings.min_score;
+      zoneMax.value = settings.max_score;
+      const isAdmin = role === "admin";
+      zoneMin.disabled = !isAdmin;
+      zoneMax.disabled = !isAdmin;
+      document.getElementById("settings-button").hidden = !isAdmin;
+    }
+
+    function addSkillRow(skill, level, weight) {
+      const row = document.createElement("div");
+      row.className = "row skill-row";
+      const nameInput = document.createElement("input");
+      nameInput.placeholder = "Įgūdis, pvz. SQL";
+      nameInput.value = skill ?? "";
+      const levelInput = numberInput(level, 1, 5, 1);
+      const weightInput = numberInput(weight, 0, 1, 0.05);
+      weightInput.className = "weight";
+      const removeButton = element("button", "Pašalinti");
+      removeButton.type = "button";
+      removeButton.addEventListener("click", () => {
+        row.remove();
+        updateWeightSum();
+      });
+      const levelLabel = element("label", "Lygis ");
+      levelLabel.append(levelInput);
+      const weightLabel = element("label", "Svoris ");
+      weightLabel.append(weightInput);
+      row.append(nameInput, levelLabel, weightLabel, removeButton);
+      skillRows.append(row);
+    }
+
+    function updateWeightSum() {
+      let sum = 0;
+      for (const input of positionForm.querySelectorAll(".weight")) {
+        sum += Number(input.value || 0);
+      }
+      document.getElementById("weight-sum").textContent = Math.round(sum * 100) / 100;
+    }
+
+    function clearPositionForm() {
+      positionForm.reset();
+      skillRows.replaceChildren();
+      addSkillRow();
+      editingPositionId = null;
+      document.getElementById("position-form-title").textContent = "Nauja pozicija";
+      showMessage("position-message", "", false);
+      updateWeightSum();
+    }
+
+    function fillPositionForm(position) {
+      clearPositionForm();
+      skillRows.replaceChildren();
+      editingPositionId = position.id;
+      document.getElementById("position-form-title").textContent = "Redaguojama pozicija: " + position.title;
+      document.getElementById("position-title").value = position.title;
+      document.getElementById("position-required").value = position.required_skills.join(", ");
+      for (const criterion of position.criteria) {
+        if (criterion.type === "skill") {
+          addSkillRow(criterion.skill, criterion.required_level, criterion.weight);
+        } else if (criterion.type === "experience") {
+          document.getElementById("experience-min").value = criterion.min_years;
+          document.getElementById("experience-weight").value = criterion.weight;
+        } else if (criterion.type === "salary") {
+          document.getElementById("salary-min").value = criterion.min_salary;
+          document.getElementById("salary-max").value = criterion.max_salary;
+          document.getElementById("salary-weight").value = criterion.weight;
+        } else if (criterion.type === "education") {
+          document.getElementById("education-required").value = criterion.required_level;
+          document.getElementById("education-weight").value = criterion.weight;
+        }
+      }
+      if (skillRows.children.length === 0) {
+        addSkillRow();
+      }
+      updateWeightSum();
+    }
+
+    function readPositionForm() {
+      const criteria = [];
+      for (const row of skillRows.querySelectorAll(".skill-row")) {
+        const [nameInput, levelInput, weightInput] = row.querySelectorAll("input");
+        if (nameInput.value.trim() !== "") {
+          criteria.push({
+            type: "skill",
+            skill: nameInput.value.trim(),
+            required_level: numberOrNull(levelInput),
+            weight: numberOrNull(weightInput),
+          });
+        }
+      }
+      const value = id => document.getElementById(id);
+      if (value("experience-weight").value !== "") {
+        criteria.push({
+          type: "experience",
+          min_years: numberOrNull(value("experience-min")),
+          weight: numberOrNull(value("experience-weight")),
+        });
+      }
+      if (value("salary-weight").value !== "") {
+        criteria.push({
+          type: "salary",
+          min_salary: numberOrNull(value("salary-min")),
+          max_salary: numberOrNull(value("salary-max")),
+          weight: numberOrNull(value("salary-weight")),
+        });
+      }
+      if (value("education-weight").value !== "") {
+        criteria.push({
+          type: "education",
+          required_level: value("education-required").value,
+          weight: numberOrNull(value("education-weight")),
+        });
+      }
+      return {
+        title: value("position-title").value,
+        required_skills: value("position-required").value
+          .split(",").map(skill => skill.trim()).filter(skill => skill !== ""),
+        criteria: criteria,
+      };
+    }
+
+    function skillInput(skill) {
+      const label = element("label", skill + " ");
+      const input = numberInput("", 1, 5, 1);
+      input.dataset.skill = skill;
+      label.append(input);
+      return label;
+    }
+
+    async function loadPositions(selectedId) {
       positions = await api("/api/positions");
-      fillSelect(positionSelect, positions, "title");
+      positionSelect.replaceChildren(...positions.map(position => new Option(position.title, position.id)));
+      if (selectedId) {
+        positionSelect.value = selectedId;
+      }
       await showPosition();
     }
 
+    function selectedPosition() {
+      return positions.find(position => position.id === Number(positionSelect.value));
+    }
+
     async function showPosition() {
-      const position = positions.find(item => item.id === Number(positionSelect.value));
+      const position = selectedPosition();
+      result.hidden = true;
+      if (!position) {
+        requirements.replaceChildren(element("li", "Pozicijų nėra"));
+        skillInputs.replaceChildren();
+        candidatesTable.replaceChildren();
+        return;
+      }
       requirements.replaceChildren(
         element("li", "Privalomi įgūdžiai: " + (position.required_skills.join(", ") || "nėra")),
         ...position.criteria.map(criterion => element("li", `${criterion.description} (svoris ${criterion.weight})`)),
       );
       skillInputs.replaceChildren(...position.skills.map(skillInput));
-      result.hidden = true;
-      await loadCandidates();
+      if (isStaff) {
+        await loadCandidates();
+      }
+    }
+
+    function statusSelect(candidate) {
+      const select = document.createElement("select");
+      select.replaceChildren(...STATUSES.map(status => new Option(status, status)));
+      select.value = candidate.status;
+      select.addEventListener("change", async () => {
+        try {
+          await api(`/api/candidates/${candidate.id}/status`, "PUT", { status: select.value });
+        } catch (error) {
+          alert("Klaida: " + error.message);
+        }
+      });
+      return select;
     }
 
     async function loadCandidates() {
       const candidates = await api(`/api/positions/${positionSelect.value}/candidates`);
       candidatesTable.replaceChildren(...candidates.map(candidate => {
         const row = document.createElement("tr");
+        const statusCell = document.createElement("td");
+        statusCell.append(statusSelect(candidate));
         row.append(
           element("td", candidate.name),
           element("td", formatScore(candidate.score)),
           element("td", candidate.recommendation),
           element("td", formatExplanation(candidate.explanation)),
+          element("td", candidate.weakest_criteria.join(", ")),
           element("td", candidate.note),
+          statusCell,
         );
         return row;
       }));
@@ -146,7 +413,92 @@
       result.hidden = false;
     }
 
-    form.addEventListener("submit", async event => {
+    loginForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const response = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("username").value,
+          password: document.getElementById("password").value,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        document.getElementById("login-error").textContent = data.detail;
+        return;
+      }
+      token = data.token;
+      isStaff = data.role !== "kandidatas";
+      document.getElementById("user-info").textContent =
+        `Prisijungta: ${data.username} (${data.organization_name}), rolė: ${data.role}`;
+      for (const node of document.querySelectorAll(".staff-only")) {
+        node.hidden = !isStaff;
+      }
+      document.getElementById("evaluation-title").textContent = isStaff ? "Kandidato vertinimas" : "Paraiškos pateikimas";
+      document.getElementById("candidate-button").textContent = isStaff ? "Įvertinti" : "Pateikti paraišką";
+      loginForm.hidden = true;
+      document.getElementById("main").hidden = false;
+      if (isStaff) {
+        await loadSettings(data.role);
+      }
+      await loadPositions();
+    });
+
+    document.getElementById("logout-button").addEventListener("click", () => location.reload());
+
+    settingsForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        await api("/api/settings", "PUT", { min_score: Number(zoneMin.value), max_score: Number(zoneMax.value) });
+        showMessage("settings-message", "Išsaugota", false);
+        await loadCandidates();
+      } catch (error) {
+        showMessage("settings-message", "Klaida: " + error.message, true);
+      }
+    });
+
+    positionForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        const data = readPositionForm();
+        const position = editingPositionId
+          ? await api(`/api/positions/${editingPositionId}`, "PUT", data)
+          : await api("/api/positions", "POST", data);
+        await loadPositions(position.id);
+        clearPositionForm();
+        showMessage("position-message", "Pozicija išsaugota", false);
+      } catch (error) {
+        showMessage("position-message", "Klaida: " + error.message, true);
+      }
+    });
+
+    positionForm.addEventListener("input", updateWeightSum);
+    document.getElementById("add-skill-button").addEventListener("click", () => addSkillRow());
+    document.getElementById("clear-position-button").addEventListener("click", clearPositionForm);
+
+    document.getElementById("edit-position-button").addEventListener("click", () => {
+      fillPositionForm(selectedPosition());
+      positionForm.scrollIntoView();
+    });
+
+    document.getElementById("delete-position-button").addEventListener("click", async () => {
+      const position = selectedPosition();
+      if (!confirm(`Ištrinti poziciją „${position.title}“ ir visus jos kandidatus?`)) {
+        return;
+      }
+      try {
+        await api(`/api/positions/${position.id}`, "DELETE");
+        if (editingPositionId === position.id) {
+          clearPositionForm();
+        }
+        await loadPositions();
+      } catch (error) {
+        alert("Klaida: " + error.message);
+      }
+    });
+
+    candidateForm.addEventListener("submit", async event => {
       event.preventDefault();
       const skills = {};
       for (const input of skillInputs.querySelectorAll("input")) {
@@ -159,15 +511,24 @@
         skills: skills,
         experience_years: numberOrNull(document.getElementById("experience")),
         salary_expectation: numberOrNull(document.getElementById("salary")),
+        education: document.getElementById("education").value || null,
       };
       try {
-        const evaluation = await api(`/api/positions/${positionSelect.value}/candidates`, candidate);
+        const evaluation = await api(`/api/positions/${positionSelect.value}/candidates`, "POST", candidate);
+        if (!isStaff) {
+          showResult([evaluation.detail], false);
+          candidateForm.reset();
+          return;
+        }
         const lines = [
           "Balas: " + formatScore(evaluation.score),
           "Rekomendacija: " + evaluation.recommendation,
         ];
         if (Object.keys(evaluation.explanation).length > 0) {
           lines.push("Paaiškinimas: " + formatExplanation(evaluation.explanation));
+        }
+        if (evaluation.weakest_criteria.length > 0) {
+          lines.push("Silpniausi kriterijai: " + evaluation.weakest_criteria.join(", "));
         }
         if (evaluation.note) {
           lines.push(evaluation.note);
@@ -179,9 +540,9 @@
       }
     });
 
-    organizationSelect.addEventListener("change", loadPositions);
     positionSelect.addEventListener("change", showPosition);
-    loadOrganizations();
+    fillEducationSelects();
+    clearPositionForm();
   </script>
 </body>
 </html>

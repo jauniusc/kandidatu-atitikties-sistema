@@ -1,30 +1,24 @@
-from app.domain.models import (
-    MANUAL_REVIEW,
-    NOT_SUITABLE,
-    SUITABLE,
-    UNKNOWN,
-    Candidate,
-    Evaluation,
-    Position,
-)
+from app.domain.models import MANUAL_REVIEW, NOT_SUITABLE, SUITABLE, UNKNOWN, Evaluation
 
-REVIEW_ZONE_MIN = 50
-REVIEW_ZONE_MAX = 65
+DEFAULT_REVIEW_ZONE = {"min_score": 50, "max_score": 65}
 
 
-class InvalidWeightsError(Exception):
+class InvalidWeightsError(ValueError):
     pass
 
 
-def evaluate(candidate: Candidate, position: Position) -> Evaluation:
-    check_weights(position)
+def evaluate(candidate, position, review_zone=DEFAULT_REVIEW_ZONE):
+    check_weights(position.criteria)
 
-    missing_skills = [skill for skill in position.required_skills if skill not in candidate.skills]
-    if missing_skills:
+    missing_skills = []
+    for skill in position.required_skills:
+        if skill not in candidate.skills:
+            missing_skills.append(skill)
+    if len(missing_skills) > 0:
         note = "Netenkinti privalomi reikalavimai: " + ", ".join(missing_skills)
-        return Evaluation(score=None, recommendation=NOT_SUITABLE, explanation={}, note=note)
+        return Evaluation(None, NOT_SUITABLE, {}, note, [])
 
-    score = 0.0
+    score = 0
     explanation = {}
     unknown_criteria = []
     for criterion in position.criteria:
@@ -33,25 +27,47 @@ def evaluate(candidate: Candidate, position: Position) -> Evaluation:
             unknown_criteria.append(criterion.name())
             explanation[criterion.name()] = UNKNOWN
         else:
-            score += percent * criterion.weight
+            score = score + percent * criterion.weight
             explanation[criterion.name()] = round(percent)
     score = round(score, 2)
 
-    recommendation, note = decide(score, unknown_criteria)
-    return Evaluation(score, recommendation, explanation, note)
+    recommendation, note = decide(score, unknown_criteria, review_zone)
+    weakest_criteria = find_weakest(explanation)
+    return Evaluation(score, recommendation, explanation, note, weakest_criteria)
 
 
-def check_weights(position: Position) -> None:
-    total = sum(criterion.weight for criterion in position.criteria)
-    if abs(total - 1.0) > 0.000001:
+def check_weights(criteria):
+    total = 0
+    for criterion in criteria:
+        if criterion.weight <= 0:
+            raise InvalidWeightsError("Neteisingi pozicijos svoriai")
+        total = total + criterion.weight
+    if round(total, 3) != 1:
         raise InvalidWeightsError("Neteisingi pozicijos svoriai")
 
 
-def decide(score: float, unknown_criteria: list[str]) -> tuple[str, str]:
-    if unknown_criteria:
+def find_weakest(explanation):
+    lowest = 100
+    for percent in explanation.values():
+        if percent != UNKNOWN and percent < lowest:
+            lowest = percent
+
+    weakest = []
+    for name, percent in explanation.items():
+        if percent == UNKNOWN:
+            weakest.append(f"{name} (nežinoma)")
+        elif percent == lowest and percent < 100:
+            weakest.append(f"{name} ({percent} %)")
+    return weakest
+
+
+def decide(score, unknown_criteria, review_zone):
+    min_score = review_zone["min_score"]
+    max_score = review_zone["max_score"]
+    if len(unknown_criteria) > 0:
         return MANUAL_REVIEW, "Trūksta duomenų: " + ", ".join(unknown_criteria)
-    if REVIEW_ZONE_MIN <= score <= REVIEW_ZONE_MAX:
-        return MANUAL_REVIEW, f"Balas ribinėje zonoje ({REVIEW_ZONE_MIN}–{REVIEW_ZONE_MAX})"
-    if score > REVIEW_ZONE_MAX:
-        return SUITABLE, ""
-    return NOT_SUITABLE, ""
+    if min_score <= score <= max_score:
+        return MANUAL_REVIEW, f"Balas ribinėje zonoje ({min_score}–{max_score})"
+    if score < min_score:
+        return NOT_SUITABLE, ""
+    return SUITABLE, ""
